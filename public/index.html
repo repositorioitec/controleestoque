@@ -2120,6 +2120,34 @@
         </div>
     </div>
 
+    <!-- MODAL DE OBSERVAÇÕES DO RELATÓRIO DE HORAS -->
+    <div id="modal-relatorio-horas-obs" class="modal-overlay hidden" style="backdrop-filter: blur(5px); z-index: 9999;" onclick="if(event.target === this) fecharModal('modal-relatorio-horas-obs')">
+        <div class="modal-content" style="background: var(--navy); color: #fff; border: 1px solid var(--border-color); width: min(100%, 520px);">
+            <div class="modal-header" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding: 18px 20px;">
+                <div>
+                    <h3 style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-comment-dots text-primary"></i> Observações
+                    </h3>
+                    <small id="modal-rel-obs-subtitulo" style="color: var(--text-muted); font-size: 11px; text-transform: uppercase; margin-top: 4px; display: block;">Digite ou edite as observações deste lançamento</small>
+                </div>
+                <button type="button" class="modal-close" style="color: #fff; background: rgba(255,255,255,0.1); width: 28px; height: 28px; border-radius: 4px;" onclick="fecharModal('modal-relatorio-horas-obs')">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <input type="hidden" id="rel-horas-obs-lancamento-id" value="">
+                <div class="form-group" style="margin: 0;">
+                    <label for="rel-horas-obs-textarea" style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">OBSERVAÇÕES</label>
+                    <textarea id="rel-horas-obs-textarea" rows="5" class="form-control" placeholder="Digite aqui as observações do lançamento..." style="width: 100%; resize: vertical; text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding: 14px 20px;">
+                <button type="button" class="btn btn-secondary" onclick="fecharModal('modal-relatorio-horas-obs')">Cancelar</button>
+                <button type="button" id="btn-salvar-rel-obs" class="btn btn-primary" onclick="salvarPopupObservacoesRelatorio()">
+                    <i class="fa-solid fa-check"></i> Salvar Observações
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL 3: CATEGORIA -->
     <div id="modal-categoria" class="modal-overlay hidden">
         <div class="modal-content modal-sm">

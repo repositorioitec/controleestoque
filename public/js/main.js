@@ -325,6 +325,7 @@ const LocalDB = {
                         l.horas_totais = body.horas_totais;
                         l.protocolo_ew = body.protocolo_ew;
                         l.observacoes = body.observacoes;
+                        if (body.horas_campo !== undefined) l.horas_campo = body.horas_campo;
                         if (body.horas_capacitacao !== undefined) l.horas_capacitacao = body.horas_capacitacao;
                         if (body.horas_evento !== undefined) l.horas_evento = body.horas_evento;
                         if (body.horas_laboratorio !== undefined) l.horas_laboratorio = body.horas_laboratorio;
@@ -348,6 +349,7 @@ const LocalDB = {
                         horas_totais: body.horas_totais,
                         protocolo_ew: body.protocolo_ew,
                         observacoes: body.observacoes,
+                        horas_campo: body.horas_campo || 0,
                         horas_capacitacao: body.horas_capacitacao || 0,
                         horas_evento: body.horas_evento || 0,
                         horas_laboratorio: body.horas_laboratorio || 0,
@@ -2466,12 +2468,16 @@ function abrirImagemAmpliadaProduto(id_produto) {
     abrirImagemAmpliada(prod.imagem, prod.nome_produto);
 }
 
-// Fechar modal de imagem com a tecla ESC
+// Fechar modais auxiliares com a tecla ESC
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         const modalImg = document.getElementById('modal-imagem-ampliada');
         if (modalImg && !modalImg.classList.contains('hidden')) {
             modalImg.classList.add('hidden');
+        }
+        const modalObs = document.getElementById('modal-relatorio-horas-obs');
+        if (modalObs && !modalObs.classList.contains('hidden')) {
+            modalObs.classList.add('hidden');
         }
     }
 });
@@ -6102,7 +6108,7 @@ function filtrarValidacaoEstagios() {
     tbody.innerHTML = filtrados.map(l => {
         let statusBadge = 'badge-secondary';
         if (l.status === 'Em andamento') statusBadge = 'badge-primary';
-        else if (l.status === 'Concluido') statusBadge = 'badge-success';
+        else if (l.status === 'Concluido' || l.status === 'Concluído') statusBadge = 'badge-success';
         else if (l.status === 'Evadido') statusBadge = 'badge-warning';
         else if (l.status === 'Cancelado') statusBadge = 'badge-danger';
 
@@ -6332,7 +6338,9 @@ function gerarRelatorioHorasAluno() {
     if (!tbody || !tfoot) return;
     
     let totalHoras = 0, totalCampo = 0, totalCapacitacao = 0, totalLaboratorio = 0, totalEvento = 0;
-    
+    const escAttr = v => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    window._relHorasExtraObs = '';
+
     tbody.innerHTML = filtrados.map(l => {
         let dataFormatada = l.data_lancamento || '-';
         if (dataFormatada.includes('-')) {
@@ -6342,7 +6350,7 @@ function gerarRelatorioHorasAluno() {
         
         let statusBadge = 'badge-secondary';
         if (l.status === 'Em andamento') statusBadge = 'badge-primary';
-        else if (l.status === 'Concluido') statusBadge = 'badge-success';
+        else if (l.status === 'Concluido' || l.status === 'Concluído') statusBadge = 'badge-success';
         else if (l.status === 'Evadido') statusBadge = 'badge-warning';
         else if (l.status === 'Cancelado') statusBadge = 'badge-danger';
         
@@ -6359,9 +6367,21 @@ function gerarRelatorioHorasAluno() {
         totalEvento += hEvento;
         
         const trStyle = l.aguardando_analise ? ' style="background-color: rgba(255, 193, 7, 0.15);"' : '';
+        const temObs = !!(l.observacoes && String(l.observacoes).trim());
+        const obsTitle = temObs ? `Observações: ${escAttr(l.observacoes)}` : 'Adicionar/editar observações';
+        const obsStyle = temObs
+            ? 'background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.6); color: #fbbf24;'
+            : 'background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.15); color: var(--text-muted);';
         return `
             <tr${trStyle}>
-                <td>${dataFormatada}</td>
+                <td>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <span>${dataFormatada}</span>
+                        <button type="button" class="no-print" data-obs-btn-id="${l.id_lancamento}" onclick="abrirPopupObservacoesRelatorio(${l.id_lancamento})" title="${obsTitle}" style="${obsStyle} border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 11px; line-height: 1; display: inline-flex; align-items: center;">
+                            <i class="fa-solid fa-comment-dots"></i>
+                        </button>
+                    </div>
+                </td>
                 <td>${l.turma || '-'}</td>
                 <td>
                     <span class="badge ${statusBadge}" style="cursor: pointer;" onclick="alterarStatusLancamentoRelatorio(${l.id_lancamento})" title="Clique para alterar o status">
@@ -6377,6 +6397,44 @@ function gerarRelatorioHorasAluno() {
             </tr>
         `;
     }).join('');
+
+    // Linha extra totalmente editável — gravada no banco como novo lançamento do aluno
+    const inpStyle = 'width: 100%; min-width: 60px; padding: 4px 6px; font-size: 12px; background: rgba(8,24,52,0.8); border: 1px dashed var(--accent-cyan, #38bdf8); border-radius: 4px; color: #fff;';
+    const inpNum = (campo, cor) => `<input type="number" min="0" step="1" class="linha-extra-horas" data-campo="${campo}" oninput="recalcularLinhaExtraHoras(this)" placeholder="0" style="${inpStyle} text-align: center; color: ${cor};">`;
+    const hojeISO = new Date().toLocaleDateString('en-CA');
+    const statusPadrao = primeiroReg.status === 'Concluido' ? 'Concluído' : (primeiroReg.status || 'Em andamento');
+    const statusOpts = ['Em andamento', 'Concluído', 'Evadido', 'Cancelado']
+        .map(s => `<option value="${s}"${s === statusPadrao ? ' selected' : ''}>${s.toUpperCase()}</option>`).join('');
+    window._relHorasAluno = primeiroReg;
+    tbody.innerHTML += `
+        <tr id="linha-extra-horas" title="Linha editável: preencha e clique em Gravar para salvar no banco">
+            <td>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <input type="date" data-campo="data" value="${hojeISO}" style="${inpStyle} flex: 1; min-width: 118px;">
+                    <button type="button" id="btn-obs-linha-extra" class="no-print" onclick="abrirPopupObservacoesRelatorio(null)" title="Abrir Observações" style="background: rgba(56, 189, 248, 0.12); border: 1px dashed var(--accent-cyan, #38bdf8); color: var(--accent-cyan, #38bdf8); border-radius: 4px; padding: 5px 7px; cursor: pointer; font-size: 12px; flex-shrink: 0; line-height: 1; display: inline-flex; align-items: center; gap: 4px;">
+                        <i class="fa-solid fa-comment-dots"></i>
+                    </button>
+                </div>
+            </td>
+            <td><input type="text" data-campo="turma" value="${escAttr(primeiroReg.turma)}" placeholder="Turma" style="${inpStyle}"></td>
+            <td><select data-campo="status" style="${inpStyle}">${statusOpts}</select></td>
+            <td><input type="text" data-campo="protocolo" placeholder="Protocolo EW" style="${inpStyle}"></td>
+            <td>${inpNum('campo', 'var(--accent-blue)')}</td>
+            <td>${inpNum('capacitacao', 'var(--accent-green)')}</td>
+            <td>${inpNum('laboratorio', 'var(--accent-warning)')}</td>
+            <td>${inpNum('evento', 'var(--accent-teal)')}</td>
+            <td>${inpNum('total', '#fff')}</td>
+        </tr>
+        <tr class="no-print" id="linha-extra-horas-acoes">
+            <td colspan="9" style="text-align: right; padding: 6px 12px;">
+                <button type="button" class="btn btn-sm btn-success" id="btn-gravar-linha-extra" onclick="gravarLinhaExtraHoras()">
+                    <i class="fa-solid fa-floppy-disk"></i> Gravar lançamento
+                </button>
+            </td>
+        </tr>
+    `;
+
+    window._relHorasBase = { totalCampo, totalCapacitacao, totalLaboratorio, totalEvento, totalHoras };
     
     const aguardandoCount = filtrados.filter(l => l.aguardando_analise).length;
     
@@ -6385,11 +6443,11 @@ function gerarRelatorioHorasAluno() {
             <td colspan="4" style="text-align: right; padding-right: 12px;">
                 <i class="fa-solid fa-sigma"></i> TOTAL (${filtrados.length} lançamento${filtrados.length > 1 ? 's' : ''})
             </td>
-            <td style="color: var(--accent-blue); text-align: center; font-weight: 700;"><strong>${totalCampo}</strong></td>
-            <td style="color: var(--accent-green); text-align: center; font-weight: 700;"><strong>${totalCapacitacao}</strong></td>
-            <td style="color: var(--accent-warning); text-align: center; font-weight: 700;"><strong>${totalLaboratorio}</strong></td>
-            <td style="color: var(--accent-teal); text-align: center; font-weight: 700;"><strong>${totalEvento}</strong></td>
-            <td style="font-size: 16px; text-align: center; font-weight: 700;"><strong>${totalHoras} h</strong></td>
+            <td id="rel-horas-total-campo" style="color: var(--accent-blue); text-align: center; font-weight: 700;"><strong>${totalCampo}</strong></td>
+            <td id="rel-horas-total-capacitacao" style="color: var(--accent-green); text-align: center; font-weight: 700;"><strong>${totalCapacitacao}</strong></td>
+            <td id="rel-horas-total-laboratorio" style="color: var(--accent-warning); text-align: center; font-weight: 700;"><strong>${totalLaboratorio}</strong></td>
+            <td id="rel-horas-total-evento" style="color: var(--accent-teal); text-align: center; font-weight: 700;"><strong>${totalEvento}</strong></td>
+            <td id="rel-horas-total-geral" style="font-size: 16px; text-align: center; font-weight: 700;"><strong>${totalHoras} h</strong></td>
         </tr>
         ${aguardandoCount > 0 ? `
         <tr style="background: transparent; border: none;">
@@ -6399,6 +6457,231 @@ function gerarRelatorioHorasAluno() {
         </tr>
         ` : ''}
     `;
+}
+
+// Recalcula os totais considerando a linha extra editável
+function recalcularLinhaExtraHoras(origem) {
+    const linha = document.getElementById('linha-extra-horas');
+    const base = window._relHorasBase;
+    if (!linha || !base) return;
+
+    const getInp = campo => linha.querySelector(`input[data-campo="${campo}"]`);
+    const val = campo => Math.max(0, Math.round(parseFloat(getInp(campo)?.value) || 0));
+    const categorias = ['campo', 'capacitacao', 'laboratorio', 'evento'];
+
+    // Se digitou em uma categoria e o total não foi editado manualmente, o total da linha = soma das categorias
+    const inpTotal = getInp('total');
+    if (origem && origem.dataset.campo === 'total') {
+        inpTotal.dataset.manual = inpTotal.value !== '' ? '1' : '';
+    } else if (inpTotal && !inpTotal.dataset.manual) {
+        const soma = categorias.reduce((acc, c) => acc + val(c), 0);
+        inpTotal.value = soma > 0 ? soma : '';
+    }
+
+    const setTot = (id, valor, sufixo = '') => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = `<strong>${valor}${sufixo}</strong>`;
+    };
+    setTot('rel-horas-total-campo', base.totalCampo + val('campo'));
+    setTot('rel-horas-total-capacitacao', base.totalCapacitacao + val('capacitacao'));
+    setTot('rel-horas-total-laboratorio', base.totalLaboratorio + val('laboratorio'));
+    setTot('rel-horas-total-evento', base.totalEvento + val('evento'));
+    setTot('rel-horas-total-geral', base.totalHoras + val('total'), ' h');
+}
+
+// Grava a linha editável como novo lançamento no banco de dados
+async function gravarLinhaExtraHoras() {
+    const linha = document.getElementById('linha-extra-horas');
+    const aluno = window._relHorasAluno;
+    if (!linha || !aluno) return;
+
+    const campo = c => linha.querySelector(`[data-campo="${c}"]`);
+    const txt = c => (campo(c)?.value || '').trim();
+    const num = c => Math.max(0, Math.round(parseFloat(campo(c)?.value) || 0));
+
+    const data_lancamento = txt('data');
+    const status = txt('status') || 'Em andamento';
+    const horas_totais = num('total');
+
+    if (!data_lancamento) { alert('Informe a data do lançamento.'); return; }
+    if (horas_totais <= 0) { alert('Informe as horas (por área ou no Total Horas) antes de gravar.'); return; }
+    if (!aluno.nome_aluno || !aluno.unidade || !aluno.curso) {
+        alert('Não foi possível identificar Aluno, Unidade e Curso deste relatório.');
+        return;
+    }
+
+    const payload = {
+        data_lancamento,
+        status,
+        nome_aluno: aluno.nome_aluno,
+        unidade: aluno.unidade,
+        curso: aluno.curso,
+        turma: txt('turma').toUpperCase() || null,
+        protocolo_ew: txt('protocolo').toUpperCase() || null,
+        observacoes: (window._relHorasExtraObs || '').trim().toUpperCase() || null,
+        horas_campo: num('campo'),
+        horas_capacitacao: num('capacitacao'),
+        horas_laboratorio: num('laboratorio'),
+        horas_evento: num('evento'),
+        horas_totais,
+        validado_coordenacao: false,
+        aguardando_analise: false
+    };
+
+    const dataBR = data_lancamento.split('-').reverse().join('/');
+    if (!confirm(`Gravar novo lançamento de ${horas_totais} h para ${aluno.nome_aluno} em ${dataBR}?`)) return;
+
+    const btn = document.getElementById('btn-gravar-linha-extra');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Gravando...'; }
+
+    try {
+        const apiBase = window.location.protocol === 'file:' ? 'http://localhost:5000' : '';
+        const res = await fetch(`${apiBase}/api/estagios/lancamentos`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-User-Id': currentUser ? currentUser.id_usuario : '',
+                'X-User-Nivel': currentUser ? currentUser.nivel_acesso : '',
+                'X-User-Nome': currentUser ? currentUser.nome_usuario : ''
+            },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            estagiosCache.push({
+                ...payload,
+                id_lancamento: data.id_lancamento,
+                nome_usuario_registro: currentUser ? currentUser.nome_usuario : null
+            });
+            showToast('Lançamento gravado com sucesso!', 'success');
+            gerarRelatorioHorasAluno();
+            if (data.pendencias && Array.isArray(data.pendencias) && data.pendencias.length > 0 && typeof exibirAlertaPendenciasAluno === 'function') {
+                exibirAlertaPendenciasAluno(aluno.nome_aluno, data.pendencias);
+            }
+        } else {
+            alert('Erro ao gravar: ' + (data.message || 'falha desconhecida'));
+        }
+    } catch (e) {
+        alert('Erro de comunicação com o servidor.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Gravar lançamento'; }
+    }
+}
+
+function atualizarIndicadorObsLinhaExtra() {
+    const btn = document.getElementById('btn-obs-linha-extra');
+    if (!btn) return;
+    const obs = (window._relHorasExtraObs || '').trim();
+    if (obs) {
+        btn.style.background = 'rgba(245, 158, 11, 0.22)';
+        btn.style.border = '1px solid rgba(245, 158, 11, 0.75)';
+        btn.style.color = '#fbbf24';
+        btn.title = `Observações: ${obs}`;
+    } else {
+        btn.style.background = 'rgba(56, 189, 248, 0.12)';
+        btn.style.border = '1px dashed var(--accent-cyan, #38bdf8)';
+        btn.style.color = 'var(--accent-cyan, #38bdf8)';
+        btn.title = 'Abrir Observações';
+    }
+}
+
+function abrirPopupObservacoesRelatorio(idLancamento = null) {
+    const modal = document.getElementById('modal-relatorio-horas-obs');
+    const inputId = document.getElementById('rel-horas-obs-lancamento-id');
+    const textarea = document.getElementById('rel-horas-obs-textarea');
+    const subtitulo = document.getElementById('modal-rel-obs-subtitulo');
+    const btnSalvar = document.getElementById('btn-salvar-rel-obs');
+    if (!modal || !inputId || !textarea) return;
+
+    if (idLancamento) {
+        const original = estagiosCache.find(x => x.id_lancamento === idLancamento);
+        if (!original) return;
+        let dataFmt = original.data_lancamento || '-';
+        if (dataFmt.includes('-')) {
+            const p = dataFmt.split('-');
+            if (p.length === 3) dataFmt = `${p[2]}/${p[1]}/${p[0]}`;
+        }
+        inputId.value = String(idLancamento);
+        textarea.value = original.observacoes || '';
+        if (subtitulo) subtitulo.textContent = `Lançamento de ${dataFmt} — ${original.nome_aluno || ''}`;
+        if (btnSalvar) btnSalvar.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salvar no Banco';
+    } else {
+        const dataVal = (document.querySelector('#linha-extra-horas [data-campo="data"]')?.value || '').trim();
+        const dataFmt = dataVal.includes('-') ? dataVal.split('-').reverse().join('/') : (dataVal || 'Nova linha');
+        const nomeAluno = window._relHorasAluno?.nome_aluno || '';
+        inputId.value = '';
+        textarea.value = window._relHorasExtraObs || '';
+        if (subtitulo) subtitulo.textContent = `Nova linha (${dataFmt})${nomeAluno ? ' — ' + nomeAluno : ''}`;
+        if (btnSalvar) btnSalvar.innerHTML = '<i class="fa-solid fa-check"></i> Salvar Observações';
+    }
+
+    modal.classList.remove('hidden');
+    setTimeout(() => textarea.focus(), 50);
+}
+
+async function salvarPopupObservacoesRelatorio() {
+    const modal = document.getElementById('modal-relatorio-horas-obs');
+    const inputId = document.getElementById('rel-horas-obs-lancamento-id');
+    const textarea = document.getElementById('rel-horas-obs-textarea');
+    const btnSalvar = document.getElementById('btn-salvar-rel-obs');
+    if (!inputId || !textarea) return;
+
+    const idLancamento = inputId.value ? parseInt(inputId.value, 10) : null;
+    const texto = (textarea.value || '').trim().toUpperCase();
+
+    if (!idLancamento) {
+        window._relHorasExtraObs = texto;
+        atualizarIndicadorObsLinhaExtra();
+        if (modal) modal.classList.add('hidden');
+        showToast(texto ? 'Observação salva! Será gravada ao clicar em "Gravar lançamento".' : 'Observação da linha limpa.', 'info');
+        return;
+    }
+
+    const original = estagiosCache.find(x => x.id_lancamento === idLancamento);
+    if (!original) return;
+
+    if (btnSalvar) { btnSalvar.disabled = true; btnSalvar.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Salvando...'; }
+
+    const payload = { ...original, observacoes: texto || null };
+    try {
+        const apiBase = window.location.protocol === 'file:' ? 'http://localhost:5000' : '';
+        const res = await fetch(`${apiBase}/api/estagios/lancamentos`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-User-Id': currentUser ? currentUser.id_usuario : '',
+                'X-User-Nivel': currentUser ? currentUser.nivel_acesso : '',
+                'X-User-Nome': currentUser ? currentUser.nome_usuario : ''
+            },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            original.observacoes = texto || null;
+            const btnRow = document.querySelector(`button[data-obs-btn-id="${idLancamento}"]`);
+            if (btnRow) {
+                if (texto) {
+                    btnRow.style.background = 'rgba(245, 158, 11, 0.2)';
+                    btnRow.style.border = '1px solid rgba(245, 158, 11, 0.6)';
+                    btnRow.style.color = '#fbbf24';
+                    btnRow.title = `Observações: ${texto}`;
+                } else {
+                    btnRow.style.background = 'rgba(255, 255, 255, 0.06)';
+                    btnRow.style.border = '1px solid rgba(255, 255, 255, 0.15)';
+                    btnRow.style.color = 'var(--text-muted)';
+                    btnRow.title = 'Adicionar/editar observações';
+                }
+            }
+            if (modal) modal.classList.add('hidden');
+            showToast('Observação gravada no banco com sucesso!', 'success');
+        } else {
+            alert('Erro ao salvar observação: ' + (data.message || 'falha desconhecida'));
+        }
+    } catch (e) {
+        alert('Erro de comunicação com o servidor.');
+    } finally {
+        if (btnSalvar) { btnSalvar.disabled = false; btnSalvar.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salvar no Banco'; }
+    }
 }
 
 async function alterarStatusLancamentoRelatorio(id) {
@@ -6542,22 +6825,74 @@ async function alterarStatusTodosLancamentosRelatorio() {
 }
 
 function imprimirRelatorioHorasAluno() {
-    const relatorioContent = document.getElementById('relatorio-horas-aluno-resultado').cloneNode(true);
+    const relatorioOriginal = document.getElementById('relatorio-horas-aluno-resultado');
+    const relatorioContent = relatorioOriginal.cloneNode(true);
+
+    // Converte os campos da linha editável em texto (ou remove a linha se não houver horas digitadas)
+    const inputsOrig = relatorioOriginal.querySelectorAll('#linha-extra-horas input, #linha-extra-horas select');
+    const linhaClone = relatorioContent.querySelector('#linha-extra-horas');
+    relatorioContent.querySelectorAll('.no-print').forEach(el => el.remove());
+    if (linhaClone) {
+        const preenchida = Array.from(inputsOrig).some(i => i.type === 'number' && (parseFloat(i.value) || 0) > 0);
+        if (!preenchida) {
+            linhaClone.remove();
+        } else {
+            linhaClone.querySelectorAll('input, select').forEach((inp, idx) => {
+                let valor = (inputsOrig[idx]?.value || '').trim();
+                if (inp.type === 'date' && valor) valor = valor.split('-').reverse().join('/');
+                if (inp.tagName === 'SELECT') valor = valor.toUpperCase();
+                const td = inp.closest('td');
+                const ehNum = inp.type === 'number';
+                td.style.textAlign = ehNum ? 'center' : 'left';
+                td.innerHTML = '';
+                const txt = document.createTextNode(valor || (ehNum ? '0' : '-'));
+                if (inp.dataset.campo === 'total') {
+                    const strong = document.createElement('strong');
+                    strong.appendChild(txt);
+                    td.appendChild(strong);
+                } else {
+                    td.appendChild(txt);
+                }
+            });
+        }
+    }
     const termoAluno = (document.getElementById('relatorio-search-aluno')?.value || '').trim().toUpperCase();
     const termoProtocolo = (document.getElementById('relatorio-search-protocolo')?.value || '').trim().toUpperCase();
-    const alunoRelatorio = estagiosCache.find(l => {
-        const matchAluno = !termoAluno || (l.nome_aluno || '').trim().toUpperCase().includes(termoAluno);
-        const matchProtocolo = !termoProtocolo || (l.protocolo_ew || '').trim().toUpperCase().includes(termoProtocolo);
-        return matchAluno && matchProtocolo;
+    const escHtml = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const fmtDataBR = d => (d && d.includes('-')) ? d.split('-').reverse().join('/') : (d || '-');
+    const normalizarObs = v => String(v || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+
+    const filtradosRelatorio = estagiosCache
+        .filter(l => {
+            const matchAluno = !termoAluno || (l.nome_aluno || '').trim().toUpperCase().includes(termoAluno);
+            const matchProtocolo = !termoProtocolo || (l.protocolo_ew || '').trim().toUpperCase().includes(termoProtocolo);
+            return matchAluno && matchProtocolo;
+        })
+        .sort((a, b) => (b.data_lancamento || '').localeCompare(a.data_lancamento || '') ||
+            (b.id_lancamento || 0) - (a.id_lancamento || 0));
+
+    const alunoRelatorio = filtradosRelatorio[0];
+    const nomeAluno = escHtml(alunoRelatorio?.nome_aluno || 'Aluno(a)');
+    const responsavelSecretaria = escHtml(currentUser?.nome_usuario || currentUser?.usuario || 'Responsável Secretaria');
+
+    const observacoesLista = [];
+    filtradosRelatorio.forEach(l => {
+        const obsLimpa = normalizarObs(l.observacoes);
+        if (obsLimpa) {
+            observacoesLista.push({ data: fmtDataBR(l.data_lancamento), texto: obsLimpa });
+        }
     });
-    const nomeAluno = (alunoRelatorio?.nome_aluno || 'Aluno(a)')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    const responsavelSecretaria = (currentUser?.nome_usuario || currentUser?.usuario || 'Responsável Secretaria')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+    const obsExtra = normalizarObs(window._relHorasExtraObs);
+    if (obsExtra) {
+        const dataExtra = relatorioOriginal.querySelector('#linha-extra-horas [data-campo="data"]')?.value || '';
+        observacoesLista.push({ data: fmtDataBR(dataExtra), texto: obsExtra });
+    }
+    const observacoesHtml = observacoesLista.length > 0
+        ? `<div class="observacoes-impressao">
+                <div class="observacoes-titulo">Observações:</div>
+                ${observacoesLista.map(o => `<div class="observacao-linha"><strong>${escHtml(o.data)}:</strong> ${escHtml(o.texto)}</div>`).join('')}
+           </div>`
+        : '';
     
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -6602,6 +6937,24 @@ function imprimirRelatorioHorasAluno() {
                     th { background-color: #f1f5f9; text-transform: uppercase; color: #334155; font-size: 11px; }
                     .badge { display: inline-block; padding: 3px 6px; border-radius: 4px; font-size: 11px; background: #e2e8f0; }
                     tfoot tr { background-color: #f8fafc; font-weight: bold; }
+                    .observacoes-impressao {
+                        margin-top: 14px;
+                        text-align: left;
+                        font-size: 12px;
+                        color: #1e293b;
+                    }
+                    .observacoes-titulo {
+                        font-weight: 700;
+                        text-transform: uppercase;
+                        font-size: 11px;
+                        color: #334155;
+                        margin-bottom: 4px;
+                        text-align: left;
+                    }
+                    .observacao-linha {
+                        text-align: left;
+                        line-height: 1.5;
+                    }
                     .assinaturas {
                         display: flex;
                         justify-content: center;
@@ -6634,6 +6987,7 @@ function imprimirRelatorioHorasAluno() {
                     <div>Impresso por: <strong>${currentUser ? (currentUser.nome_usuario || currentUser.usuario || '-') : '-'}</strong></div>
                 </div>
                 ${relatorioContent.innerHTML}
+                ${observacoesHtml}
                 <div class="assinaturas">
                     <div class="assinatura">${nomeAluno}</div>
                     <div class="assinatura">${responsavelSecretaria}</div>
