@@ -1208,7 +1208,7 @@
 
                         <!-- Filtros -->
                         <div class="search-bar" style="margin-top: 15px; display: flex; gap: 10px; flex-wrap: wrap; background: var(--bg-color); padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
-                            <input type="text" id="filtro-lancamento-aluno" class="form-control" placeholder="BUSCAR POR ALUNO..." oninput="filtrarLancamentosEstagio()" style="flex: 2; min-width: 200px; text-transform: uppercase;">
+                            <input type="text" id="filtro-lancamento-aluno" class="form-control" placeholder="BUSCAR POR ALUNO OU LANC..." oninput="filtrarLancamentosEstagio()" style="flex: 2; min-width: 200px; text-transform: uppercase;">
                             
                             <select id="filtro-lancamento-curso" class="form-control" onchange="filtrarLancamentosEstagio()" style="flex: 1.5; min-width: 180px;">
                                 <option value="">TODOS OS CURSOS</option>
@@ -1231,6 +1231,7 @@
                             <table class="table table-striped">
                                 <thead>
                                     <tr>
+                                        <th style="width: 70px; text-align: center;">Lanc.</th>
                                         <th>Data</th>
                                         <th>Aluno(a)</th>
                                         <th>Curso</th>
@@ -1244,7 +1245,7 @@
                                     </tr>
                                 </thead>
                                 <tbody id="table-estagios-lancamentos-body">
-                                    <tr><td colspan="9" class="text-center">Carregando lançamentos...</td></tr>
+                                    <tr><td colspan="11" class="text-center">Carregando lançamentos...</td></tr>
                                 </tbody>
                             </table>
                         </div>

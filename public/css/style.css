@@ -1899,3 +1899,76 @@ body.theme-light .modal-footer {
     border-top: 1px solid #e2e8f0 !important;
     background: #f8fafc !important;
 }
+
+/* ==========================================================================
+   AUDITORIA DE HORAS (RELATÓRIO DE HORAS POR ALUNO)
+   ========================================================================== */
+
+.badge-auditoria {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+[data-theme="light"] .badge-auditoria,
+body.theme-light .badge-auditoria {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+}
+
+.audit-notice-badge {
+    display: inline-block;
+    width: 100%;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px dashed rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+    font-size: 11.5px;
+    font-weight: 500;
+    text-align: center;
+    line-height: 1.35;
+}
+
+[data-theme="light"] .audit-notice-badge,
+body.theme-light .audit-notice-badge {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}
+
+.audit-total-input {
+    border: 1.5px solid #f59e0b !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    text-align: center !important;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
+}
+
+.audit-total-input:focus {
+    border-color: #fbbf24 !important;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.3) !important;
+}
+
+.audit-row-merged-info {
+    text-align: center;
+    font-size: 11.5px;
+    font-style: italic;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.06);
+}
+
+[data-theme="light"] .audit-row-merged-info,
+body.theme-light .audit-row-merged-info {
+    color: #b45309;
+    background: #fffbeb;
+}
+
+.linha-desconsiderada-auditoria {
+    opacity: 0.5;
+}
+
+.linha-desconsiderada-auditoria .col-hora {
+    text-decoration: line-through;
+}

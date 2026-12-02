@@ -703,7 +703,7 @@ app.get('/api/estagios/lancamentos', async (req, res) => {
 });
 
 app.post('/api/estagios/lancamentos', async (req, res) => {
-  const { id_lancamento, data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_validacao, aguardando_analise } = req.body;
+  const { id_lancamento, data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_validacao, aguardando_analise, is_auditoria } = req.body;
   const nome_usuario_registro = req.headers['x-user-nome'] || null;
 
   if (!data_lancamento || !status || !nome_aluno || !unidade || !curso) {
@@ -735,7 +735,8 @@ app.post('/api/estagios/lancamentos', async (req, res) => {
       validado_coordenacao || false,
       nome_usuario_registro,
       nome_usuario_validacao || null,
-      aguardando_analise || false
+      aguardando_analise || false,
+      is_auditoria !== undefined ? !!is_auditoria : null
     );
 
     // Verificar se o aluno tem outros lançamentos anteriores marcados com "Aguardando retorno do aluno"

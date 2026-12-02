@@ -229,7 +229,8 @@ async function init_db() {
       ADD COLUMN IF NOT EXISTS nome_usuario_registro VARCHAR(150) DEFAULT NULL,
       ADD COLUMN IF NOT EXISTS nome_usuario_validacao VARCHAR(150) DEFAULT NULL,
       ADD COLUMN IF NOT EXISTS data_validacao TIMESTAMPTZ DEFAULT NULL,
-      ADD COLUMN IF NOT EXISTS aguardando_analise BOOLEAN DEFAULT FALSE;
+      ADD COLUMN IF NOT EXISTS aguardando_analise BOOLEAN DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS is_auditoria BOOLEAN DEFAULT FALSE;
     `);
 
     await client.query(`
@@ -1464,28 +1465,42 @@ async function excluir_centro_custo(id_centro_custo) {
 
 // --- CONTROLE DE ESTÁGIOS ---
 
+let _auditoriaColEnsured = false;
+async function ensureAuditoriaColumn() {
+  if (_auditoriaColEnsured || !pool) return;
+  try {
+    await pool.query('ALTER TABLE tbl_estagios_lancamentos ADD COLUMN IF NOT EXISTS is_auditoria BOOLEAN DEFAULT FALSE');
+    _auditoriaColEnsured = true;
+  } catch (e) {
+    console.warn('Aviso ao garantir coluna is_auditoria:', e.message);
+  }
+}
+
 async function listar_lancamentos_estagio() {
+  await ensureAuditoriaColumn();
   const res = await pool.query(`
-    SELECT id_lancamento, to_char(data_lancamento, 'YYYY-MM-DD') as data_lancamento, to_char(data_validacao, 'YYYY-MM-DD') as data_validacao, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_registro, nome_usuario_validacao, aguardando_analise
+    SELECT id_lancamento, to_char(data_lancamento, 'YYYY-MM-DD') as data_lancamento, to_char(data_validacao, 'YYYY-MM-DD') as data_validacao, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_registro, nome_usuario_validacao, aguardando_analise, COALESCE(is_auditoria, FALSE) AS is_auditoria
     FROM tbl_estagios_lancamentos
     ORDER BY id_lancamento DESC
   `);
   return res.rows;
 }
 
-async function salvar_lancamento_estagio(id_lancamento, data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_registro, nome_usuario_validacao, aguardando_analise) {
+async function salvar_lancamento_estagio(id_lancamento, data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_registro, nome_usuario_validacao, aguardando_analise, is_auditoria = null) {
+  await ensureAuditoriaColumn();
+  const auditFlag = (is_auditoria === null || is_auditoria === undefined) ? null : !!is_auditoria;
   if (id_lancamento) {
     await pool.query(`
       UPDATE tbl_estagios_lancamentos
-       SET data_lancamento = $1, status = $2, nome_aluno = $3, unidade = $4, curso = $5, turma = $6, horas_totais = $7, protocolo_ew = $8, observacoes = $9, horas_campo = $11, horas_capacitacao = $12, horas_laboratorio = $13, horas_evento = $14, horas_enf_cirurgica = $15, horas_enf_medica = $16, horas_saude_mulher = $17, horas_saude_mental = $18, horas_saude_publica = $19, horas_emergencia = $20, validado_coordenacao = $21, nome_usuario_validacao = COALESCE($22, nome_usuario_validacao), data_validacao = CASE WHEN $21 = TRUE AND data_validacao IS NULL THEN CURRENT_TIMESTAMP ELSE data_validacao END, aguardando_analise = $23
+       SET data_lancamento = $1, status = $2, nome_aluno = $3, unidade = $4, curso = $5, turma = $6, horas_totais = $7, protocolo_ew = $8, observacoes = $9, horas_campo = $11, horas_capacitacao = $12, horas_laboratorio = $13, horas_evento = $14, horas_enf_cirurgica = $15, horas_enf_medica = $16, horas_saude_mulher = $17, horas_saude_mental = $18, horas_saude_publica = $19, horas_emergencia = $20, validado_coordenacao = $21, nome_usuario_validacao = COALESCE($22, nome_usuario_validacao), data_validacao = CASE WHEN $21 = TRUE AND data_validacao IS NULL THEN CURRENT_TIMESTAMP ELSE data_validacao END, aguardando_analise = $23, is_auditoria = COALESCE($24, is_auditoria)
        WHERE id_lancamento = $10
-    `, [data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, id_lancamento, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao || false, nome_usuario_validacao || null, aguardando_analise || false]);
+    `, [data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, id_lancamento, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao || false, nome_usuario_validacao || null, aguardando_analise || false, auditFlag]);
     return id_lancamento;
   } else {
     const res = await pool.query(
-      `INSERT INTO tbl_estagios_lancamentos (data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_registro, nome_usuario_validacao, aguardando_analise)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) RETURNING id_lancamento`,
-      [data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo || 0, horas_capacitacao || 0, horas_laboratorio || 0, horas_evento || 0, horas_enf_cirurgica || 0, horas_enf_medica || 0, horas_saude_mulher || 0, horas_saude_mental || 0, horas_saude_publica || 0, horas_emergencia || 0, validado_coordenacao || false, nome_usuario_registro || null, nome_usuario_validacao || null, aguardando_analise || false]
+      `INSERT INTO tbl_estagios_lancamentos (data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo, horas_capacitacao, horas_laboratorio, horas_evento, horas_enf_cirurgica, horas_enf_medica, horas_saude_mulher, horas_saude_mental, horas_saude_publica, horas_emergencia, validado_coordenacao, nome_usuario_registro, nome_usuario_validacao, aguardando_analise, is_auditoria)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24) RETURNING id_lancamento`,
+      [data_lancamento, status, nome_aluno, unidade, curso, turma, horas_totais, protocolo_ew, observacoes, horas_campo || 0, horas_capacitacao || 0, horas_laboratorio || 0, horas_evento || 0, horas_enf_cirurgica || 0, horas_enf_medica || 0, horas_saude_mulher || 0, horas_saude_mental || 0, horas_saude_publica || 0, horas_emergencia || 0, validado_coordenacao || false, nome_usuario_registro || null, nome_usuario_validacao || null, aguardando_analise || false, !!is_auditoria]
     );
     return res.rows[0].id_lancamento;
   }
